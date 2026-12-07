@@ -1,0 +1,474 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=1.0,user-scalable=no">
+<title>小泽工作台 · 图像处理 + 数据表格</title>
+
+<!-- Handsontable：类 Excel 表格引擎（非商业/评估用途免费） -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/handsontable/dist/handsontable.full.min.css">
+<!-- SheetJS：负责读写真正的 .xlsx 文件（MIT 协议，商用免费） -->
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/handsontable/dist/handsontable.full.min.js"></script>
+
+<style>
+:root{
+  --bg:#0a0e1a; --panel:rgba(255,255,255,.06); --border:rgba(255,255,255,.12);
+  --pri:#6c5ce7; --pri2:#a29bfe; --acc:#00cec9; --ok:#00b894; --warn:#fdcb6e;
+  --txt:#f5f6fa; --sub:#a0a4b8;
+}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+body{background:var(--bg);color:var(--txt);font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;min-height:100vh;overflow-x:hidden}
+
+/* ===== 入口页 ===== */
+#entry{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:100;overflow:hidden;
+  background:radial-gradient(1200px 800px at 50% -10%,#1c2450 0%,#0a0e1a 60%)}
+.orb{position:absolute;border-radius:50%;filter:blur(60px);opacity:.5;animation:float 8s ease-in-out infinite alternate}
+.orb.a{width:340px;height:340px;background:#6c5ce7;top:-80px;left:-60px}
+.orb.b{width:300px;height:300px;background:#00cec9;bottom:-60px;right:-40px;animation-delay:-3s}
+.orb.c{width:200px;height:200px;background:#e84393;top:40%;left:60%;animation-delay:-5s}
+@keyframes float{to{transform:translate(40px,-30px) scale(1.15)}}
+.grid-bg{position:absolute;inset:0;background-image:linear-gradient(rgba(255,255,255,.04) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.04) 1px,transparent 1px);background-size:40px 40px;-webkit-mask-image:radial-gradient(circle at 50% 50%,#000 0%,transparent 75%);mask-image:radial-gradient(circle at 50% 50%,#000 0%,transparent 75%);animation:gridmove 20s linear infinite}
+@keyframes gridmove{to{background-position:40px 40px}}
+.entry-inner{position:relative;z-index:2;text-align:center;padding:20px;width:100%}
+.avatar-wrap{position:relative;width:150px;height:150px;margin:0 auto 28px}
+.avatar-ring{position:absolute;inset:-10px;border-radius:50%;background:conic-gradient(from 0deg,var(--pri),var(--acc),var(--pri2),var(--pri));animation:spin 4s linear infinite}
+.avatar-ring::after{content:"";position:absolute;inset:4px;border-radius:50%;background:var(--bg)}
+@keyframes spin{to{transform:rotate(360deg)}}
+.avatar{position:absolute;inset:0;border-radius:50%;overflow:hidden;border:2px solid rgba(255,255,255,.2);background:#000}
+.avatar svg{width:100%;height:100%;display:block}
+.pulse{position:absolute;inset:0;border-radius:50%;border:2px solid var(--pri2);opacity:0;animation:pulse 2.5s ease-out infinite}
+.pulse:nth-child(2){animation-delay:1.25s}
+@keyframes pulse{0%{transform:scale(1);opacity:.7}100%{transform:scale(1.5);opacity:0}}
+.entry-title{font-size:30px;font-weight:800;letter-spacing:4px;margin-bottom:10px;
+  background:linear-gradient(90deg,#fff,var(--pri2),var(--acc),#fff);background-size:300% 100%;
+  -webkit-background-clip:text;background-clip:text;color:transparent;animation:shimmer 4s linear infinite}
+@keyframes shimmer{to{background-position:300% 0}}
+.entry-sub{color:var(--sub);font-size:12px;letter-spacing:5px;margin-bottom:32px;animation:fadeUp 1s ease .3s both}
+@keyframes fadeUp{from{opacity:0;transform:translateY(20px)}to{opacity:1;transform:none}}
+.btn-enter{position:relative;padding:15px 50px;font-size:16px;font-weight:600;color:#fff;border:none;border-radius:40px;cursor:pointer;
+  background:linear-gradient(90deg,var(--pri),#4834d4);box-shadow:0 10px 40px rgba(108,92,231,.5);overflow:hidden;transition:transform .2s}
+.btn-enter:active{transform:scale(.95)}
+.btn-enter::before{content:"";position:absolute;top:0;left:-100%;width:100%;height:100%;background:linear-gradient(90deg,transparent,rgba(255,255,255,.3),transparent);animation:sweep 2.5s infinite}
+@keyframes sweep{to{left:100%}}
+.entry-tags{margin-top:26px;display:flex;gap:10px;justify-content:center;flex-wrap:wrap;animation:fadeUp 1s ease .6s both}
+.tag{padding:6px 14px;font-size:12px;color:var(--sub);border:1px solid var(--border);border-radius:20px;background:var(--panel)}
+
+/* ===== 工作台 ===== */
+#studio{display:none;padding:14px;max-width:1500px;margin:0 auto;animation:fadeIn .5s ease}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+.topbar{display:flex;justify-content:space-between;align-items:center;padding:13px 18px;border-radius:14px;margin-bottom:14px;
+  background:var(--panel);backdrop-filter:blur(14px);border:1px solid var(--border);gap:10px;flex-wrap:wrap}
+.topbar h1{font-size:17px;font-weight:700;background:linear-gradient(90deg,var(--pri2),var(--acc));-webkit-background-clip:text;background-clip:text;color:transparent}
+.btn-back{background:transparent;border:1px solid var(--border);color:var(--sub);padding:7px 15px;border-radius:20px;cursor:pointer;font-size:13px}
+
+/* 模块切换 */
+.tabs{display:flex;gap:8px;margin-bottom:14px}
+.tab{flex:1;padding:12px 0;text-align:center;font-size:14px;font-weight:600;border-radius:12px;cursor:pointer;
+  background:var(--panel);border:1px solid var(--border);color:var(--sub);transition:.2s}
+.tab.on{background:linear-gradient(90deg,var(--pri),#4834d4);border-color:var(--pri);color:#fff;box-shadow:0 6px 20px rgba(108,92,231,.35)}
+.page{display:none}
+.page.on{display:block;animation:fadeIn .35s ease}
+
+/* 图片模块 */
+.layout{display:grid;grid-template-columns:1fr 340px;gap:14px}
+@media(max-width:900px){.layout{grid-template-columns:1fr}}
+.canvas-box{background:var(--panel);backdrop-filter:blur(14px);border:1px solid var(--border);border-radius:14px;padding:12px;
+  display:flex;align-items:center;justify-content:center;min-height:320px;position:relative;overflow:hidden}
+canvas#cv{max-width:100%;max-height:66vh;border-radius:8px;box-shadow:0 8px 30px rgba(0,0,0,.4);touch-action:none}
+.hint{position:absolute;color:var(--sub);font-size:14px;text-align:center;pointer-events:none;padding:20px}
+.hint b{color:var(--pri2)}
+.palette{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;justify-content:center}
+.palette img{width:62px;height:62px;object-fit:cover;border-radius:8px;cursor:pointer;border:2px solid transparent;transition:.2s}
+.palette img:hover{border-color:var(--pri2);transform:scale(1.05)}
+.tools{display:flex;flex-direction:column;gap:12px}
+.card{background:var(--panel);backdrop-filter:blur(14px);border:1px solid var(--border);border-radius:14px;padding:15px}
+.card h3{font-size:13px;color:var(--pri2);margin-bottom:11px;font-weight:600;letter-spacing:1px}
+.row{display:flex;align-items:center;gap:10px;margin-bottom:9px}
+.row:last-child{margin-bottom:0}
+.row label{font-size:12px;color:var(--sub);min-width:44px}
+input[type=range]{flex:1;accent-color:var(--pri);height:4px}
+.val{font-size:11px;color:var(--txt);min-width:34px;text-align:right;font-variant-numeric:tabular-nums}
+.btns{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.btns.three{grid-template-columns:1fr 1fr 1fr}
+.btn{padding:9px 0;font-size:12px;background:rgba(255,255,255,.06);border:1px solid var(--border);color:var(--txt);border-radius:8px;cursor:pointer;text-align:center;transition:.2s}
+.btn:hover{border-color:var(--pri2)}
+.btn.on{background:linear-gradient(90deg,var(--pri),#4834d4);border-color:var(--pri);color:#fff}
+.btn.wide{grid-column:1/-1}
+.btn-file{display:none}
+select{width:100%;padding:8px;background:rgba(255,255,255,.06);border:1px solid var(--border);color:var(--txt);border-radius:8px;font-size:12px}
+.color-row{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--sub)}
+input[type=color]{width:40px;height:30px;border:none;background:none;cursor:pointer}
+.btn-save{margin-top:4px;padding:13px;background:linear-gradient(90deg,var(--ok),#00cec9);color:#fff;text-align:center;border-radius:10px;font-weight:600;font-size:14px;cursor:pointer;border:none;width:100%;box-shadow:0 6px 20px rgba(0,184,148,.35)}
+.btn-save:active{transform:scale(.97)}
+
+/* 表格模块 */
+.sheet-bar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.sbtn{padding:10px 16px;font-size:13px;border-radius:10px;cursor:pointer;border:1px solid var(--border);
+  background:var(--panel);color:var(--txt);transition:.2s;display:inline-flex;align-items:center;gap:6px}
+.sbtn:hover{border-color:var(--pri2)}
+.sbtn.pri{background:linear-gradient(90deg,var(--pri),#4834d4);border-color:var(--pri);color:#fff}
+.sheet-wrap{background:#fff;border-radius:12px;overflow:hidden;box-shadow:0 8px 30px rgba(0,0,0,.35);height:66vh;position:relative}
+#hot{width:100%;height:100%;overflow:hidden}
+.sheet-tip{color:var(--sub);font-size:12px;margin-top:10px;line-height:1.7}
+
+.toast{position:fixed;bottom:28px;left:50%;transform:translateX(-50%) translateY(20px);background:var(--pri);color:#fff;padding:12px 24px;border-radius:30px;font-size:14px;opacity:0;transition:.3s;z-index:200;pointer-events:none}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+::-webkit-scrollbar{width:6px;height:6px}
+::-webkit-scrollbar-thumb{background:var(--border);border-radius:4px}
+</style>
+</head>
+<body>
+
+<!-- ===== 入口 ===== -->
+<div id="entry">
+  <div class="grid-bg"></div>
+  <div class="orb a"></div><div class="orb b"></div><div class="orb c"></div>
+  <div class="entry-inner">
+    <div class="avatar-wrap">
+      <div class="avatar-ring"></div>
+      <div class="pulse"></div><div class="pulse"></div>
+      <div class="avatar">
+        <svg viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
+          <defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3a3a3a"/><stop offset="1" stop-color="#111"/></linearGradient></defs>
+          <rect width="200" height="200" fill="url(#g)"/>
+          <g fill="#ddd" opacity=".9">
+            <path d="M100 40c-28 0-46 20-46 52 0 20 8 34 8 34l10-4s-6-16-4-30c8 14 22 22 32 22s24-8 32-22c2 14-4 30-4 30l10 4s8-14 8-34c0-32-18-52-46-52z"/>
+            <ellipse cx="82" cy="98" rx="6" ry="9" fill="#111"/>
+            <ellipse cx="118" cy="98" rx="6" ry="9" fill="#111"/>
+            <circle cx="83" cy="95" r="2" fill="#fff"/><circle cx="119" cy="95" r="2" fill="#fff"/>
+            <path d="M92 125q8 8 16 0" stroke="#bbb" stroke-width="2" fill="none"/>
+            <path d="M60 60l14-8M140 60l-14-8" stroke="#aaa" stroke-width="2"/>
+          </g>
+          <path d="M55 150q45 30 90 0v50H55z" fill="#222"/>
+        </svg>
+      </div>
+    </div>
+    <div class="entry-title">小泽工作台</div>
+    <div class="entry-sub">图 像 · 表 格 · 一 站 式</div>
+    <button class="btn-enter" onclick="enterStudio()">进入工作台</button>
+    <div class="entry-tags">
+      <span class="tag">🖼 图像处理</span><span class="tag">📊 Excel 表格</span>
+      <span class="tag">📥 导入 xlsx</span><span class="tag">📤 导出 Excel</span>
+    </div>
+  </div>
+</div>
+
+<!-- ===== 工作台 ===== -->
+<div id="studio">
+  <div class="topbar">
+    <h1>小泽 · 全能工作台</h1>
+    <button class="btn-back" onclick="backEntry()">← 返回入口</button>
+  </div>
+
+  <div class="tabs">
+    <div class="tab on" data-page="img" onclick="switchPage('img',this)">🖼 图像处理</div>
+    <div class="tab" data-page="sheet" onclick="switchPage('sheet',this)">📊 数据表格（Excel）</div>
+  </div>
+
+  <!-- ---------- 页面1：图像处理 ---------- -->
+  <div class="page on" id="page-img">
+    <div class="layout">
+      <div class="canvas-box" id="cbox">
+        <div class="hint" id="hint">点击下方 <b>上传图片</b> 或 <b>多图拼图</b> 开始<br><small>支持拖拽图片到此区域</small></div>
+        <canvas id="cv"></canvas>
+      </div>
+      <div class="tools">
+        <div class="card">
+          <h3>📂 导入</h3>
+          <div class="btns">
+            <label class="btn">上传单张<input type="file" class="btn-file" accept="image/*" onchange="loadOne(event)"></label>
+            <label class="btn">多图拼图<input type="file" class="btn-file" accept="image/*" multiple onchange="loadMany(event)"></label>
+          </div>
+          <div class="palette" id="palette"></div>
+        </div>
+
+        <div class="card" id="collageCard" style="display:none">
+          <h3>🧩 拼图排版</h3>
+          <div class="btns three">
+            <div class="btn on" data-lay="grid" onclick="setLay('grid',this)">网格</div>
+            <div class="btn" data-lay="h" onclick="setLay('h',this)">横向</div>
+            <div class="btn" data-lay="v" onclick="setLay('v',this)">纵向</div>
+          </div>
+          <div class="row" style="margin-top:10px"><label>间距</label><input type="range" id="gap" min="0" max="40" value="8" oninput="draw()"><span class="val" id="gapV">8</span></div>
+          <div class="row"><label>圆角</label><input type="range" id="rad" min="0" max="60" value="6" oninput="draw()"><span class="val" id="radV">6</span></div>
+          <div class="row"><label>列数</label><input type="range" id="cols" min="1" max="5" value="2" oninput="draw()"><span class="val" id="colsV">2</span></div>
+          <div class="color-row" style="margin-top:8px">底色 <input type="color" id="bgcol" value="#0a0e1a" oninput="draw()"></div>
+        </div>
+
+        <div class="card">
+          <h3>✨ 美颜调节</h3>
+          <div class="row"><label>亮度</label><input type="range" id="bri" min="-100" max="100" value="0" oninput="draw()"><span class="val" id="briV">0</span></div>
+          <div class="row"><label>对比</label><input type="range" id="con" min="-100" max="100" value="0" oninput="draw()"><span class="val" id="conV">0</span></div>
+          <div class="row"><label>饱和</label><input type="range" id="sat" min="0" max="200" value="100" oninput="draw()"><span class="val" id="satV">100</span></div>
+          <div class="row"><label>磨皮</label><input type="range" id="smo" min="0" max="100" value="0" oninput="draw()"><span class="val" id="smoV">0</span></div>
+          <div class="row"><label>锐化</label><input type="range" id="sha" min="0" max="100" value="0" oninput="draw()"><span class="val" id="shaV">0</span></div>
+          <div class="row"><label>色温</label><input type="range" id="warm" min="-100" max="100" value="0" oninput="draw()"><span class="val" id="warmV">0</span></div>
+          <div class="btns" style="margin-top:8px"><div class="btn wide" onclick="resetBeauty()">↺ 重置美颜</div></div>
+        </div>
+
+        <div class="card">
+          <h3>🎨 滤镜</h3>
+          <div class="btns three">
+            <div class="btn on" data-f="none" onclick="setFilter('none',this)">原图</div>
+            <div class="btn" data-f="gray" onclick="setFilter('gray',this)">黑白</div>
+            <div class="btn" data-f="sepia" onclick="setFilter('sepia',this)">复古</div>
+            <div class="btn" data-f="cool" onclick="setFilter('cool',this)">冷调</div>
+            <div class="btn" data-f="warmf" onclick="setFilter('warmf',this)">暖调</div>
+            <div class="btn" data-f="cyber" onclick="setFilter('cyber',this)">赛博</div>
+            <div class="btn" data-f="vivid" onclick="setFilter('vivid',this)">鲜艳</div>
+            <div class="btn" data-f="film" onclick="setFilter('film',this)">胶片</div>
+            <div class="btn" data-f="noir" onclick="setFilter('noir',this)">暗黑</div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>🔄 变换</h3>
+          <div class="btns three">
+            <div class="btn" onclick="rot(-90)">↺ 左转</div>
+            <div class="btn" onclick="rot(90)">↻ 右转</div>
+            <div class="btn" onclick="mirror()">⇋ 镜像</div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>📐 画质导出</h3>
+          <div class="row"><label>画质</label><input type="range" id="quality" min="30" max="100" value="92" oninput="qV.textContent=this.value"><span class="val" id="qV">92</span></div>
+          <div class="row"><label>最大边</label><input type="range" id="maxsize" min="720" max="4096" step="128" value="2048" oninput="mV.textContent=this.value"><span class="val" id="mV">2048</span></div>
+          <div class="row"><label>格式</label>
+            <select id="fmt"><option value="png">PNG 无损</option><option value="jpeg">JPG 高压缩</option><option value="webp">WebP 高效</option></select>
+          </div>
+          <button class="btn-save" onclick="saveImg()">💾 保存到相册</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ---------- 页面2：Excel 表格 ---------- -->
+  <div class="page" id="page-sheet">
+    <div class="sheet-bar">
+      <label class="sbtn pri">📥 导入 Excel<input type="file" class="btn-file" accept=".xlsx,.xls,.csv" onchange="importExcel(event)"></label>
+      <div class="sbtn" onclick="exportXlsx()">📤 导出 Excel(.xlsx)</div>
+      <div class="sbtn" onclick="exportCsv()">📄 导出 CSV</div>
+      <div class="sbtn" onclick="addRow()">➕ 新增行</div>
+      <div class="sbtn" onclick="addCol()">➕ 新增列</div>
+      <div class="sbtn" onclick="clearAll()">🗑 清空</div>
+    </div>
+    <div class="sheet-wrap"><div id="hot"></div></div>
+    <div class="sheet-tip">
+      💡 点单元格可直接编辑；点列头右侧小三角可<b>排序 / 筛选</b>；手机端<b>长按单元格</b>可弹出插入或删除行列；改完记得点上面的<b>导出</b>保存到本地。<br>
+      🔒 内容会自动存在本机浏览器里，下次打开还在（换设备不同步）。
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+/* ================= 模块切换 ================= */
+function switchPage(p,el){
+  document.querySelectorAll('.tab').forEach(b=>b.classList.remove('on'));
+  el.classList.add('on');
+  document.querySelectorAll('.page').forEach(pg=>pg.classList.remove('on'));
+  document.getElementById('page-'+p).classList.add('on');
+  if(p==='sheet'){initSheet()}
+  window.scrollTo(0,0);
+}
+function enterStudio(){document.getElementById('entry').style.display='none';document.getElementById('studio').style.display='block';window.scrollTo(0,0)}
+function backEntry(){document.getElementById('studio').style.display='none';document.getElementById('entry').style.display='flex'}
+function toast(m){const t=document.getElementById('toast');t.textContent=m;t.classList.add('show');clearTimeout(window._tt);window._tt=setTimeout(()=>t.classList.remove('show'),2000)}
+
+/* ================= 图像处理 ================= */
+const cv=document.getElementById('cv'), ctx=cv.getContext('2d');
+let imgs=[], mode='single', lay='grid', curFilter='none', rotation=0, mirrored=false;
+function v(id){return parseFloat(document.getElementById(id).value)}
+function loadOne(e){const f=[...e.target.files];imgs=f;mode='single';rotation=0;mirrored=false;afterLoad();e.target.value=''}
+function loadMany(e){const f=[...e.target.files];imgs=f;mode='collage';rotation=0;mirrored=false;afterLoad();e.target.value=''}
+function afterLoad(){document.getElementById('hint').style.display='none';document.getElementById('collageCard').style.display=mode==='collage'?'block':'none';buildPalette();draw()}
+function buildPalette(){const p=document.getElementById('palette');p.innerHTML='';imgs.forEach((f,i)=>{const u=URL.createObjectURL(f);const im=new Image();im.onload=()=>{URL.revokeObjectURL(u);const t=document.createElement('canvas');t.width=60;t.height=60;const c=t.getContext('2d');const s=Math.min(im.width,im.height);c.drawImage(im,(im.width-s)/2,(im.height-s)/2,s,s,0,0,60,60);const el=document.createElement('img');el.src=t.toDataURL();el.onclick=()=>{mode='single';document.getElementById('collageCard').style.display='none';singleIdx=i;draw();toast('已切换单张预览')};p.appendChild(el)};im.src=u})}
+
+let singleIdx=0, decoded=[];
+function decodeAll(cb){decoded=[];let n=0;if(!imgs.length){cb();return}imgs.forEach((f,i)=>{const u=URL.createObjectURL(f);const im=new Image();im.onload=()=>{URL.revokeObjectURL(u);decoded[i]=im;if(++n===imgs.length)cb()};im.src=u})}
+function filterCSS(){
+  const b=v('bri'),c=v('con'),s=v('sat'),sm=v('smo');
+  let f=`brightness(${(100+b)/100}) contrast(${(100+c)/100}) saturate(${s/100})`;
+  if(sm>0)f+=` blur(${sm/40}px)`;
+  let warm=v('warm');if(warm!==0){const sign=warm>0?'-':'';f+=` sepia(${Math.abs(warm)/200}) hue-rotate(${sign}${Math.abs(warm)*0.3}deg)`}
+  return f;
+}
+function presetFilter(){
+  const map={
+    gray:'grayscale(1)', sepia:'sepia(.7) contrast(.95)', cool:'saturate(.9) hue-rotate(15deg) brightness(1.05)',
+    warmf:'sepia(.3) saturate(1.2) hue-rotate(-10deg)', cyber:'saturate(1.6) contrast(1.3) hue-rotate(40deg)',
+    vivid:'saturate(1.5) contrast(1.1)', film:'contrast(.9) sepia(.2) saturate(1.1) brightness(1.05)', noir:'grayscale(1) contrast(1.6) brightness(.85)'
+  };
+  return map[curFilter]||'';
+}
+function draw(){
+  decodeAll(()=>{
+    if(!decoded.length)return;
+    const maxS=v('maxsize');
+    ctx.clearRect(0,0,cv.width,cv.height);
+    if(mode==='single'){renderSingle(decoded[singleIdx]||decoded[0],maxS)}
+    else renderCollage(maxS);
+  });
+}
+function tmpCanvas(im,maxS){
+  const sc=Math.min(1,maxS/Math.max(im.width,im.height));
+  const w=Math.round(im.width*sc),h=Math.round(im.height*sc);
+  const t=document.createElement('canvas');t.width=w;t.height=h;
+  const c=t.getContext('2d');
+  c.filter=presetFilter()+' '+filterCSS();
+  c.save();
+  if(mirrored){c.translate(w,0);c.scale(-1,1)}
+  c.drawImage(im,0,0,w,h);c.restore();
+  const sh=v('sha');if(sh>0)sharpen(c,w,h,sh/25);
+  const sm=v('smo');if(sm>0)smooth(c,w,h,sm/100);
+  return t;
+}
+function sharpen(c,w,h,amt){const d=c.getImageData(0,0,w,h),s=d.data,o=new Uint8ClampedArray(s);for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++){const i=(y*w+x)*4;for(let k=0;k<3;k++){const vv=s[i+k]*5-s[i-4+k]-s[i+4+k]-s[i-w*4+k]-s[i+w*4+k];o[i+k]=s[i+k]+(vv-s[i+k])*amt}}d.data.set(o);c.putImageData(d,0,0)}
+function smooth(c,w,h,amt){if(amt<=0)return;const d=c.getImageData(0,0,w,h),s=d.data,o=new Uint8ClampedArray(s);const r=2;for(let y=r;y<h-r;y++)for(let x=r;x<w-r;x++){const i=(y*w+x)*4;let R=0,G=0,B=0,n=0;for(let dy=-r;dy<=r;dy++)for(let dx=-r;dx<=r;dx++){const j=((y+dy)*w+(x+dx))*4;R+=s[j];G+=s[j+1];B+=s[j+2];n++}o[i]=s[i]+(R/n-s[i])*amt;o[i+1]=s[i+1]+(G/n-s[i+1])*amt;o[i+2]=s[i+2]+(B/n-s[i+2])*amt}d.data.set(o);c.putImageData(d,0,0)}
+function renderSingle(im,maxS){
+  let t=tmpCanvas(im,maxS);
+  const angle=(rotation%360+360)%360;
+  if(angle===90||angle===270){cv.width=t.height;cv.height=t.width}else{cv.width=t.width;cv.height=t.height}
+  ctx.clearRect(0,0,cv.width,cv.height);
+  ctx.save();ctx.translate(cv.width/2,cv.height/2);ctx.rotate(angle*Math.PI/180);ctx.drawImage(t,-t.width/2,-t.height/2);ctx.restore();
+}
+function renderCollage(maxS){
+  const gap=v('gap'),rad=v('rad'),cols=Math.round(v('cols')),n=decoded.length;
+  const bg=document.getElementById('bgcol').value;
+  const tw=maxS;let cw,ch,rows;
+  if(lay==='h'){ch=Math.round(tw/n)}
+  else if(lay==='v'){ch=Math.round(tw/n)}
+  else{rows=Math.ceil(n/cols);ch=Math.round(tw*rows/cols)}
+  let totalW=tw,totalH;
+  if(lay==='h'){totalH=ch}
+  else if(lay==='v'){totalH=ch*n}
+  else{totalH=Math.round(tw*Math.ceil(n/cols)/cols)}
+  cv.width=totalW;cv.height=totalH;
+  ctx.fillStyle=bg;ctx.fillRect(0,0,totalW,totalH);
+  decoded.forEach((im,i)=>{
+    const t=tmpCanvas(im,2048);
+    let x,y,w,h;
+    if(lay==='h'){x=i*ch;y=0;w=ch-gap;h=ch-gap}
+    else if(lay==='v'){x=0;y=i*(totalH/n);w=totalW-gap;h=totalH/n-gap}
+    else{const cc=i%cols,rr=Math.floor(i/cols);const cww=totalW/cols,chh=totalH/Math.ceil(n/cols);x=cc*cww;y=rr*chh;w=cww-gap;h=chh-gap}
+    const scale=Math.max(w/t.width,h/t.height);const sw=w/scale,sh=h/scale;
+    roundImg(t,(t.width-sw)/2,(t.height-sh)/2,sw,sh,x+gap/2,y+gap/2,w,h,rad);
+  });
+}
+function roundImg(im,sx,sy,sw,sh,dx,dy,dw,dh,r){
+  r=Math.max(0,Math.min(r,Math.min(dw,dh)/2));
+  ctx.save();ctx.beginPath();
+  ctx.moveTo(dx+r,dy);ctx.arcTo(dx+dw,dy,dx+dw,dy+dh,r);ctx.arcTo(dx+dw,dy+dh,dx,dy+dh,r);ctx.arcTo(dx,dy+dh,dx,dy,r);ctx.arcTo(dx,dy,dx+dw,dy,r);ctx.closePath();ctx.clip();
+  ctx.drawImage(im,sx,sy,sw,sh,dx,dy,dw,dh);ctx.restore();
+}
+function setLay(l,el){lay=l;document.querySelectorAll('[data-lay]').forEach(b=>b.classList.remove('on'));el.classList.add('on');draw()}
+function setFilter(f,el){curFilter=f;document.querySelectorAll('[data-f]').forEach(b=>b.classList.remove('on'));el.classList.add('on');draw()}
+function rot(d){rotation+=d;draw()}
+function mirror(){mirrored=!mirrored;draw()}
+function resetBeauty(){['bri','con','smo','sha','warm'].forEach(id=>document.getElementById(id).value=0);document.getElementById('sat').value=100;draw();toast('已重置美颜')}
+['gap','rad','cols','bri','con','sat','smo','sha','warm','quality','maxsize'].forEach(id=>{const el=document.getElementById(id);if(el)el.addEventListener('input',()=>{const t=document.getElementById(id+'V');if(t)t.textContent=el.value})});
+function saveImg(){
+  if(!cv.width){toast('请先导入图片');return}
+  const fmt=document.getElementById('fmt').value;
+  const q=v('quality')/100;
+  const name='xiaozepin_'+Date.now()+'.'+(fmt==='jpeg'?'jpg':fmt);
+  const a=document.createElement('a');a.href=cv.toDataURL('image/'+fmt,q);a.download=name;document.body.appendChild(a);a.click();a.remove();
+  toast('已保存 ✓（如未弹出请在浏览器中允许下载）');
+}
+const cbox=document.getElementById('cbox');
+cbox.addEventListener('dragover',e=>{e.preventDefault();cbox.style.outline='2px dashed var(--pri2)'});
+cbox.addEventListener('dragleave',()=>cbox.style.outline='');
+cbox.addEventListener('drop',e=>{e.preventDefault();cbox.style.outline='';const f=[...e.dataTransfer.files].filter(x=>x.type.startsWith('image/'));if(f.length){imgs=f;mode=f.length>1?'collage':'single';afterLoad();toast('已导入 '+f.length+' 张')}});
+
+/* ================= Excel 表格 ================= */
+const STORE_KEY='xz_table_data_v1';
+const DEFAULT_DATA=[
+  ['项目','负责人','进度','截止日期','备注'],
+  ['需求梳理','小泽','已完成','2026-12-01',''],
+  ['界面开发','小泽','进行中','2026-12-15',''],
+  ['表格模块','小泽','进行中','2026-12-20','支持导入导出'],
+  ['部署上线','小泽','未开始','2026-12-31','GitHub Pages']
+];
+let hot=null, sheetReady=false;
+
+function initSheet(){
+  if(sheetReady)return;
+  let data=DEFAULT_DATA;
+  try{const s=localStorage.getItem(STORE_KEY);if(s)data=JSON.parse(s)}catch(e){}
+  hot=new Handsontable(document.getElementById('hot'),{
+    data:data,
+    rowHeaders:true,
+    colHeaders:true,
+    height:'100%',
+    width:'100%',
+    licenseKey:'non-commercial-and-evaluation',
+    columnSorting:true,
+    filters:true,
+    dropdownMenu:true,
+    contextMenu:['row_above','row_below','col_left','col_right','remove_row','remove_col','clear','copy','paste'],
+    manualRowResize:true,
+    manualColumnResize:true,
+    stretchH:'all',
+    minRows:20,
+    minCols:8,
+    autoWrapRow:true,
+    autoWrapCol:true,
+    afterChange:function(){saveLocal()}
+  });
+  sheetReady=true;
+}
+function saveLocal(){if(!hot)return;try{localStorage.setItem(STORE_KEY,JSON.stringify(hot.getData()))}catch(e){}}
+
+function downloadBlob(blob,name){
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),1500);
+}
+function exportXlsx(){
+  if(!hot){toast('表格还没准备好');return}
+  const wb=XLSX.utils.book_new();
+  const ws=XLSX.utils.aoa_to_sheet(hot.getData());
+  XLSX.utils.book_append_sheet(wb,ws,'Sheet1');
+  const out=XLSX.write(wb,{bookType:'xlsx',type:'array'});
+  downloadBlob(new Blob([out],{type:'application/octet-stream'}),'xiaozepin_'+Date.now()+'.xlsx');
+  toast('Excel 已导出 ✓');
+}
+function exportCsv(){
+  if(!hot){toast('表格还没准备好');return}
+  const csv=hot.getData().map(r=>r.map(c=>`"${(''+c).replace(/"/g,'""')}"`).join(',')).join('\r\n');
+  downloadBlob(new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8'}),'xiaozepin_'+Date.now()+'.csv');
+  toast('CSV 已导出 ✓');
+}
+function importExcel(e){
+  const f=e.target.files&&e.target.files[0];
+  if(!f)return;
+  const rd=new FileReader();
+  rd.onload=ev=>{
+    try{
+      const wb=XLSX.read(new Uint8Array(ev.target.result),{type:'array'});
+      const ws=wb.Sheets[wb.SheetNames[0]];
+      const arr=XLSX.utils.sheet_to_json(ws,{header:1,defval:''});
+      if(!arr.length){toast('文件是空的');return}
+      if(!hot)initSheet();
+      const maxCols=arr.reduce((m,r)=>Math.max(m,r.length),0);
+      const norm=arr.map(r=>{const row=r.slice();while(row.length<maxCols)row.push('');return row});
+      hot.updateSettings({data:norm,colHeaders:true,minCols:Math.max(8,maxCols),minRows:Math.max(20,norm.length)});
+      saveLocal();
+      toast('导入成功 ✓ 共 '+norm.length+' 行');
+    }catch(err){toast('解析失败：'+err.message)}
+  };
+  rd.readAsArrayBuffer(f);
+  e.target.value='';
+}
+function addRow(){if(hot){hot.alter('insert_row_above',hot.countRows());saveLocal();toast('已新增一行')}}
+function addCol(){if(hot){hot.alter('insert_col_start',hot.countCols());saveLocal();toast('已新增一列')}}
+function clearAll(){
+  if(!hot)return;
+  if(confirm('确定清空整张表？')){hot.clear();saveLocal();toast('已清空')}
+}
+</script>
+</body>
+</html>
